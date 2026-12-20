@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# IDE & Editors
+.vscode/
+.idea/
+.spyproject/
+.spyderproject
+
+# OS & Environment
+.DS_Store
+Thumbs.db
+.env

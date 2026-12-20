@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Stock Analysis Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #0d1117; color: #e6edf3; font-family: sans-serif; padding: 2rem; }
+        h1 { font-size: 1.5rem; font-weight: 500; margin-bottom: 0.25rem; }
+        .subtitle { color: #888; font-size: 0.9rem; margin-bottom: 2rem; }
+        .search { display: flex; gap: 10px; margin-bottom: 1rem; }
+        .search input { background: #161b22; border: 1px solid #30363d; color: white; padding: 10px 16px; border-radius: 8px; font-size: 1rem; width: 200px; }
+        .search button { background: #1f6feb; color: white; border: none; padding: 10px 20px; border-radius: 8px; font-size: 1rem; cursor: pointer; }
+        .search button:disabled { background: #333; cursor: not-allowed; }
+        .error { background: #3a1a1a; border: 1px solid #f85149; color: #f85149; padding: 12px 16px; border-radius: 8px; margin-bottom: 1rem; display: none; font-size: 0.9rem; }
+        .spinner-wrap { display: none; align-items: center; gap: 10px; color: #888; font-size: 0.9rem; margin-bottom: 1rem; }
+        .spinner { width: 18px; height: 18px; border: 2px solid #333; border-top-color: #1f6feb; border-radius: 50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 1.5rem; }
+        .card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 1.25rem; }
+        .card .label { font-size: 0.75rem; color: #888; margin-bottom: 6px; }
+        .card .value { font-size: 1.6rem; font-weight: 500; }
+        .up { color: #3fb950; }
+        .down { color: #f85149; }
+        .neutral { color: #888; }
+        .bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 1.5rem; }
+        .section-title { font-size: 0.8rem; color: #888; margin-bottom: 1rem; font-weight: 500; }
+        .row { display: flex; justify-content: space-between; font-size: 0.9rem; padding: 8px 0; border-bottom: 1px solid #21262d; }
+        .row:last-child { border-bottom: none; }
+        .ai-box { background: #1c2a3a; border: 1px solid #1f6feb; border-radius: 12px; padding: 1.25rem; display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .ai-box .pred { font-size: 1.4rem; font-weight: 500; color: #58a6ff; }
+        .ai-box .conf { font-size: 0.8rem; color: #888; text-align: right; }
+        .ai-box .conf span { font-size: 1.4rem; font-weight: 500; color: #58a6ff; display: block; }
+        .chart-card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 1.25rem; margin-top: 1.5rem; }
+        .dashboard { display: none; }
+    </style>
+</head>
+<body>
+
+    <h1 id="stock-name">Stock Analysis Dashboard</h1>
+    <p class="subtitle" id="last-updated">Enter a ticker to begin</p>
+
+    <div class="search">
+        <input type="text" id="ticker-input" placeholder="e.g. RELIANCE.NS" />
+        <button id="analyse-btn" onclick="analyse()">Analyse</button>
+    </div>
+
+    <div class="error" id="error-box"></div>
+
+    <div class="spinner-wrap" id="spinner">
+        <div class="spinner"></div>
+        <span>Fetching data and training model — this takes ~10 seconds...</span>
+    </div>
+
+    <div class="dashboard" id="dashboard">
+        <div class="metrics">
+            <div class="card">
+                <div class="label">Current price</div>
+                <div class="value" id="price">—</div>
+            </div>
+            <div class="card">
+                <div class="label">MA signal</div>
+                <div class="value" id="signal">—</div>
+            </div>
+            <div class="card">
+                <div class="label">RSI (14)</div>
+                <div class="value" id="rsi">—</div>
+            </div>
+            <div class="card">
+                <div class="label">Strategy return</div>
+                <div class="value" id="strategy-return">—</div>
+            </div>
+        </div>
+
+        <div class="bottom">
+            <div class="card">
+                <div class="section-title">AI prediction — tomorrow's direction</div>
+                <div class="ai-box">
+                    <div>
+                        <div class="label">Random Forest says</div>
+                        <div class="pred" id="ai-pred">—</div>
+                    </div>
+                    <div class="conf">
+                        Accuracy<br/>
+                        <span id="ai-acc">—</span>
+                    </div>
+                </div>
+                <div style="font-size:0.75rem; color:#888;">Treat as one signal, not a guarantee</div>
+            </div>
+
+            <div class="card">
+                <div class="section-title">Backtest results</div>
+                <div class="row"><span style="color:#888">Starting capital</span><span>₹1,00,000</span></div>
+                <div class="row"><span style="color:#888">Strategy return</span><span id="bt-strategy">—</span></div>
+                <div class="row"><span style="color:#888">Buy & hold return</span><span id="bt-buyhold">—</span></div>
+            </div>
+        </div>
+
+        <div class="chart-card">
+            <div class="section-title">Price history (5 years)</div>
+            <canvas id="priceChart" height="80"></canvas>
+        </div>
+    </div>
+    <div style="margin-top: 2rem; border-top: 1px solid #21262d; padding-top: 2rem;">
+    <h2 style="font-size: 1rem; font-weight: 500; margin-bottom: 1.5rem; color: #888;">How this dashboard works</h2>
+    
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        
+        <div class="card">
+            <div class="label">MA Signal (Moving Average Crossover)</div>
+            <p style="font-size: 0.85rem; color: #aaa; line-height: 1.6; margin-top: 8px;">
+                Compares a 20-day and 50-day moving average of the closing price. 
+                When the 20-day crosses above the 50-day, it signals a <span style="color:#3fb950">BUY</span> — short term momentum is rising. 
+                When it crosses below, it signals a <span style="color:#f85149">SELL</span> — momentum is falling.
+            </p>
+        </div>
+
+        <div class="card">
+            <div class="label">RSI — Relative Strength Index</div>
+            <p style="font-size: 0.85rem; color: #aaa; line-height: 1.6; margin-top: 8px;">
+                Measures how strong recent price gains are vs recent losses, on a scale of 0–100.
+                Below <span style="color:#3fb950">30</span> = oversold (stock may bounce up).
+                Above <span style="color:#f85149">70</span> = overbought (stock may drop).
+                Between 30–70 = neutral zone.
+            </p>
+        </div>
+
+        <div class="card">
+            <div class="label">Backtest</div>
+            <p style="font-size: 0.85rem; color: #aaa; line-height: 1.6; margin-top: 8px;">
+                Simulates trading ₹1,00,000 historically by following the MA crossover signals blindly — 
+                buying when signal is BUY, selling when SELL. 
+                Compared against simply holding the stock for the same period (buy & hold).
+            </p>
+        </div>
+
+        <div class="card">
+            <div class="label">AI Prediction — Random Forest</div>
+            <p style="font-size: 0.85rem; color: #aaa; line-height: 1.6; margin-top: 8px;">
+                A machine learning model trained on historical price patterns (daily return, MA ratio, RSI). 
+                It predicts whether tomorrow's price will go up or down. 
+                Accuracy shown is performance on unseen test data. 
+                <span style="color:#888">Treat as one signal among many — not financial advice.</span>
+            </p>
+        </div>
+
+    </div>
+
+    <p style="font-size: 0.75rem; color: #444; margin-top: 1.5rem; text-align: center;">
+        Built by Shrot · Data from Yahoo Finance via yfinance · ML model: Random Forest Classifier · Not financial advice
+    </p>
+</div>
+
+<script>
+let priceChart = null;
+
+async function analyse() {
+    const ticker = document.getElementById('ticker-input').value.trim();
+    if (!ticker) return;
+
+    const btn = document.getElementById('analyse-btn');
+    const spinner = document.getElementById('spinner');
+    const errorBox = document.getElementById('error-box');
+    const dashboard = document.getElementById('dashboard');
+
+    btn.disabled = true;
+    spinner.style.display = 'flex';
+    errorBox.style.display = 'none';
+    dashboard.style.display = 'none';
+
+    try {
+        const response = await fetch('/analyse', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ticker: ticker })
+        });
+
+        const data = await response.json();
+
+        if (data.error) {
+            errorBox.textContent = data.error;
+            errorBox.style.display = 'block';
+            return;
+        }
+
+        // Fill in the data
+        document.getElementById('stock-name').textContent = data.ticker;
+        document.getElementById('last-updated').textContent = 'Live data';
+        document.getElementById('price').textContent = '₹' + data.price.toLocaleString();
+
+        const signalEl = document.getElementById('signal');
+        signalEl.textContent = data.signal.toUpperCase();
+        signalEl.className = 'value ' + (data.signal === 'buy' ? 'up' : 'down');
+
+        const rsiEl = document.getElementById('rsi');
+        rsiEl.textContent = data.rsi;
+        rsiEl.className = 'value ' + (data.rsi < 30 ? 'up' : data.rsi > 70 ? 'down' : 'neutral');
+
+        const stratEl = document.getElementById('strategy-return');
+        stratEl.textContent = data.strategy_return + '%';
+        stratEl.className = 'value ' + (data.strategy_return > 0 ? 'up' : 'down');
+
+        document.getElementById('ai-pred').textContent = data.ai_prediction === 'Up' ? '↑ Up' : '↓ Down';
+        document.getElementById('ai-acc').textContent = data.ml_accuracy + '%';
+
+        const btStratEl = document.getElementById('bt-strategy');
+        btStratEl.textContent = data.strategy_return + '%';
+        btStratEl.className = data.strategy_return > 0 ? 'up' : 'down';
+
+        const bhEl = document.getElementById('bt-buyhold');
+        bhEl.textContent = data.buyhold_return + '%';
+        bhEl.className = data.buyhold_return > 0 ? 'up' : 'down';
+
+        
+        
+// Draw price chart
+if (priceChart) priceChart.destroy();
+const ctx = document.getElementById('priceChart').getContext('2d');
+priceChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+        labels: data.dates,
+        datasets: [
+            {
+                label: 'Close Price',
+                data: data.prices,
+                borderColor: '#1f6feb',
+                borderWidth: 1.2,
+                pointRadius: 0,
+                fill: false,
+                tension: 0.1
+            },
+            {
+                label: 'MA 20',
+                data: data.ma_20,
+                borderColor: '#3fb950',
+                borderWidth: 1.2,
+                pointRadius: 0,
+                fill: false,
+                tension: 0.1,
+                borderDash: [4, 2]
+            },
+            {
+                label: 'MA 50',
+                data: data.ma_50,
+                borderColor: '#f85149',
+                borderWidth: 1.2,
+                pointRadius: 0,
+                fill: false,
+                tension: 0.1,
+                borderDash: [4, 2]
+            }
+        ]
+    },
+    options: {
+        responsive: true,
+        plugins: {
+            legend: {
+                display: true,
+                labels: { color: '#888', boxWidth: 20, font: { size: 12 } }
+            }
+        },
+        scales: {
+            x: { ticks: { color: '#888', maxTicksLimit: 12, maxRotation: 45 }, grid: { color: '#21262d' } },
+            y: { ticks: { color: '#888' }, grid: { color: '#21262d' } }
+        }
+    }
+});
+
+        dashboard.style.display = 'block';
+
+    } catch (err) {
+        errorBox.textContent = 'Something went wrong. Check the ticker and try again.';
+        errorBox.style.display = 'block';
+    } finally {
+        btn.disabled = false;
+        spinner.style.display = 'none';
+    }
+}
+</script>
+
+</body>
+</html>
